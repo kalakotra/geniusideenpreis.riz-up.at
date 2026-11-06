@@ -32,7 +32,10 @@ SilverStripe\CMS\Model\RedirectorPage:
       - 'ExternalURL'
       - 'LinkTo'
       - 'LinkToFile'
-
+Project:
+  scaffold_cms_fields_settings:
+    includeRelations: false
+    
 SilverStripe\Admin\LeftAndMain:
   extra_requirements_css:
     - themes/geniusideen/css/table.css

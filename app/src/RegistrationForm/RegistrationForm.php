@@ -18,6 +18,28 @@ use SilverStripe\SiteConfig\SiteConfig;
 class RegistrationForm extends MultiForm {
     private static $start_step = RegistrationForm_Step1::class;
 
+    /**
+     * Override: multiform 4.0.0 prev() picks the *last saved step of the session*
+     * (i.e. the current step itself), so "back" just reloads the same step.
+     * Resolve the actual previous step by class instead.
+     */
+    public function prev(array $data, Form $form)
+    {
+        $this->save($form->getData());
+
+        $currentStep = $this->getCurrentStep();
+        $prevStep = $currentStep->getPreviousStepFromDatabase();
+
+        if (!$prevStep instanceof MultiFormStep) {
+            $this->controller->redirectBack();
+            return false;
+        }
+
+        $this->setCurrentStep($prevStep);
+
+        return $this->controller->redirect($prevStep->Link());
+    }
+
     public function finish(array $data, Form $form): bool {
         parent::finish($data, $form);
 

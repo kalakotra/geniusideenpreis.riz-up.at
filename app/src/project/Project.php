@@ -1299,8 +1299,9 @@ class Project extends DataObject {
 	        $messageBody = str_replace("{PROJECT_NUMBER}", (string)($this->ProjectNumber ?? ''), $messageBody);
 		    
 	        
-			if ($this->Jury1ID > 0 && $this->SendEmailsJury1 == "0") {
-				
+			// NOTE: SS6 CheckboxField saves an unchecked box as null (not 0), so use a falsy check
+			if ($this->Jury1ID > 0 && !$this->SendEmailsJury1 && filter_var($this->Jury1()->Email, FILTER_VALIDATE_EMAIL)) {
+
 		        $email->setTo($this->Jury1()->Email);
 		        //$email->setTo("kalakotra@gmail.com");
 				$messageBody1 = str_replace("{JURY_NAME}", (string)($this->Jury1()->FirstName ?? ''), $messageBody);
@@ -1308,7 +1309,7 @@ class Project extends DataObject {
 		        $email->send();
 			}
 
-			if ($this->Jury2ID > 0 && $this->SendEmailsJury2 == "0") {
+			if ($this->Jury2ID > 0 && !$this->SendEmailsJury2 && filter_var($this->Jury2()->Email, FILTER_VALIDATE_EMAIL)) {
 				$email->setTo($this->Jury2()->Email);
 				//$email->setTo("kalakotra@gmail.com");
 				$messageBody2 = str_replace("{JURY_NAME}", (string)($this->Jury2()->FirstName ?? ''), $messageBody);
