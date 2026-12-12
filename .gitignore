@@ -6,6 +6,7 @@
 /public/_graphql/
 /public/_resources/
 /public/assets/
+/public/_geniusideen/
 
 .env
 *.sql

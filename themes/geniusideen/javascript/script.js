@@ -26,7 +26,14 @@ jQuery.noConflict();
 			$('#Form_myProjectUploadForm').submit();
 		});
 
-		$('#RegistrationForm_RegistrationForm_Dokumente, #RegistrationForm_RegistrationForm_Lebenslaufs, #RegistrationForm_RegistrationForm_Urkunde').on("change",function() {
+		$('#RegistrationForm_RegistrationForm_Dokumente, #RegistrationForm_RegistrationForm_WeitereDokument, #RegistrationForm_RegistrationForm_UrkundeDokument').on("change",function() {
+			// Weitere Einreichdokumente / Urkunden: the Dokumentart has to be chosen before the upload
+			var categoryField = $('#' + this.id + 'art');
+			if (categoryField.length && !categoryField.val()) {
+				alert('Bitte wählen Sie zuerst die Dokumentart aus.');
+				$(this).val('');
+				return;
+			}
 			$('#RegistrationForm_RegistrationForm_action_doUploadProjectFiles_Step3').trigger("click");
 		});
 

@@ -28,6 +28,11 @@ body {
 	color: var(--danger);
 }
 
+.message.required {
+	color: var(--danger);
+	font-size: .875rem;
+}
+
 .requiredField {
 	border-color: var(--danger);
 }

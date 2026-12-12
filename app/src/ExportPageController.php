@@ -106,6 +106,10 @@ class ExportPageController extends PageController {
             //'Durchwahl' => 'Durchwahl',
             'Email' => 'E-Mail',
             'Website' => 'Website',
+            'RizUpKunde' => 'RIZ UP Kunde',
+            'RizUpBezirk' => 'RIZ UP Bezirk',
+            'RizUpBerater' => 'RIZ UP Berater',
+            'VideoURL' => 'Video',
             'WettbewerbAufmerksam' => 'Wie sind Sie auf den RIZ UP GENIUS aufmerksam geworden?',
 
 
@@ -244,6 +248,10 @@ class ExportPageController extends PageController {
                             $optionValue = "In Planung";
                         }
                         $fileData .= str_replace($what, $with, strip_tags((string)($optionValue ?? ''))).$separator;
+                    } else if ($value == "RizUpKunde") {
+                        $fileData .= str_replace($what, $with, $pValue->RizUpKunde ? "Ja" : "Nein").$separator;
+                    } else if ($value == "RizUpBezirk") {
+                        $fileData .= str_replace($what, $with, strip_tags($pValue->getRizUpBezirkName())).$separator;
                     } else if ($value == "Bezirk") {
                         $fileData .= str_replace($what, $with, strip_tags((string)($pValue->bezirkName($pValue->Bezirk) ?? ''))).$separator;
                     } else if ($value == "Bewertung") {
@@ -401,6 +409,10 @@ class ExportPageController extends PageController {
             'Durchwahl' => 'Durchwahl',
             'Email' => 'Email',
             'Website' => 'Website',
+            'RizUpKunde' => 'RIZ UP Kunde',
+            'RizUpBezirk' => 'RIZ UP Bezirk',
+            'RizUpBerater' => 'RIZ UP Berater',
+            'VideoURL' => 'Video',
 
             'WettbewerbAufmerksam' => 'WettbewerbAufmerksam',
 

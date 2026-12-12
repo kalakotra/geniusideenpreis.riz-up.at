@@ -24,7 +24,7 @@
         "phpunit/phpunit": "^11.5"
     },
     "extra": {
-        "resources-dir": "_resources",
+        "resources-dir": "_geniusideen",
         "expose": [
             "themes/geniusideen/css",
             "themes/geniusideen/images",

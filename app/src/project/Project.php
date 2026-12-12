@@ -1,16 +1,20 @@
 <?php
 
+use app\RegistrationForm\RegistrationOptions;
 use SilverStripe\AssetAdmin\Forms\UploadField;
 use SilverStripe\Assets\File;
 use SilverStripe\Control\Email\Email;
 use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\GridField\GridField;
+use SilverStripe\Forms\GridField\GridFieldConfig_RecordEditor;
 use SilverStripe\Forms\HiddenField;
 use SilverStripe\Forms\LiteralField;
 use SilverStripe\Forms\OptionsetField;
 use SilverStripe\Forms\TextareaField;
 use SilverStripe\Forms\TextField;
+use SilverStripe\Forms\UrlField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBField;
@@ -42,6 +46,14 @@ class Project extends DataObject {
 		'Durchwahl' => 'Varchar(5)',
 		'Email' => 'Varchar(100)',
 		'Website' => 'Varchar(250)',
+
+		/* existing RIZ UP customer (registration form step 2) */
+		'RizUpKunde' => 'Boolean',
+		'RizUpBezirk' => 'Varchar(100)', // key of RegistrationOptions::rizUpRegions()
+		'RizUpBerater' => 'Varchar(100)',
+
+		/* link to a video about the idea (registration form step 3) */
+		'VideoURL' => 'Varchar(255)',
 
 
 		/* ideen daten */
@@ -153,17 +165,25 @@ class Project extends DataObject {
 		'Document' => Document::class,
 		'Bewertung' => Bewertung::class,
 		'JuryLink' => JuryLink::class,
-		'JuryProjectInfo' => JuryProjectInfo::class
+		'JuryProjectInfo' => JuryProjectInfo::class,
+		'TeamMembers' => TeamMember::class
 	];
 
 	private static $many_many = [
 		'Lebenslaufs' => File::class,
 		'Dokumente' => File::class,
 		'Urkunden' => File::class,
+		'WeitereDokumente' => File::class,
 		'CompetitionCriteriaAdmin' => CompetitionCriteria::class
 	];
 
 	private static $many_many_extraFields = [
+		'WeitereDokumente' => [
+			'Dokumentart' => 'Varchar(100)'
+		],
+		'Urkunden' => [
+			'Dokumentart' => 'Varchar(100)'
+		],
 		'CompetitionCriteriaAdmin' => [
 			'AdminPointsOverrule' => 'Decimal(9,2)'
 		]
@@ -172,7 +192,8 @@ class Project extends DataObject {
 	private static $owns = [
 		'Lebenslaufs',
 		'Dokumente',
-		'Urkunden'
+		'Urkunden',
+		'WeitereDokumente'
 		
 	];
 
@@ -182,7 +203,9 @@ class Project extends DataObject {
         'Document',
         'JuryLink',
         'JuryProjectInfo',
-		'Urkunden'
+		'Urkunden',
+		'WeitereDokumente',
+		'TeamMembers'
     ];
 
 
@@ -903,6 +926,7 @@ class Project extends DataObject {
 			foreach ($this->Urkunden() as $key => $value) {
 				$myHtmlDoc .= '<div class="documentBlock">
 					<a href="'.$value->URL.'" target="_blank">'.$value->Name.'</a>
+					'.($value->Dokumentart ? '<div><strong>'.htmlspecialchars((string) $value->Dokumentart).'</strong></div>' : '').'
 					<div >
 						'.$value->Description.'
 					</div>
@@ -1120,6 +1144,42 @@ class Project extends DataObject {
 		$fields->removeFieldFromTab("Root.Main", "Vorwahl");
 		$fields->removeFieldFromTab("Root.Main", "Durchwahl");
 		//$fields->addFieldToTab("Root.ProjectNR", TextField::create("ProjectNumber"));
+
+		// RIZ UP customer details
+		$fields->removeByName(["RizUpKunde", "RizUpBezirk", "RizUpBerater", "VideoURL"]);
+		if (!(strpos($_SERVER['REQUEST_URI'] ?? '','auswertungen') !== false || strpos($_SERVER['REQUEST_URI'] ?? '','jurysitzung') !== false)) {
+			$fields->addFieldsToTab("Root.Main", [
+				OptionsetField::create("RizUpKunde", "Bereits RIZ UP Kundin / Kunde?", ['1' => 'Ja', '0' => 'Nein'])->addExtraClass('no-grid'),
+				DropdownField::create("RizUpBezirk", "RIZ UP Bezirk", RegistrationOptions::rizUpRegions())->setEmptyString('-'),
+				DropdownField::create("RizUpBerater", "RIZ UP Beraterin / Berater", RegistrationOptions::rizUpBerater())->setEmptyString('-'),
+				UrlField::create("VideoURL", "Video (Link)"),
+			]);
+		}
+
+		// "Weitere Einreichdokumente" with their Dokumentart (read-only list)
+		$fields->removeByName("WeitereDokumente");
+		if ($this->WeitereDokumente()->exists()) {
+			$myHtmlDoc = "";
+			foreach ($this->WeitereDokumente() as $value) {
+				$myHtmlDoc .= '<div class="documentBlock">
+					<a href="'.$value->URL.'" target="_blank">'.htmlspecialchars((string) $value->Name).'</a>
+					<div>'.htmlspecialchars((string) $value->Dokumentart).'</div>
+				</div>';
+			}
+			$fields->addFieldToTab("Root.WeitereDokumente", LiteralField::create("weitereDocs", $myHtmlDoc));
+			$fields->fieldByName("Root.WeitereDokumente")->setTitle("Weitere Dokumente");
+		}
+
+		// team members of new submissions (TeamMember records)
+		$fields->removeByName("TeamMembers");
+		if ($this->exists()) {
+			$fields->addFieldToTab("Root.Teammitglieder", GridField::create(
+				"TeamMembers",
+				"Teammitglieder",
+				$this->TeamMembers(),
+				GridFieldConfig_RecordEditor::create()
+			));
+		}
 
 		return $fields;
 	}
@@ -2090,6 +2150,16 @@ class Project extends DataObject {
 		return $fields;
 	}
 
+	/** VideoURL for links: only http(s), never e.g. javascript: */
+	public function getSafeVideoURL(): ?string {
+		$url = trim((string) $this->VideoURL);
+		return preg_match('#^https?://#i', $url) ? $url : null;
+	}
+
+	public function getRizUpBezirkName(): string {
+		return RegistrationOptions::regionName($this->RizUpBezirk);
+	}
+
 	public function bezirkNameExport() {
 		return $this->bezirkName($this->Bezirk);
 	}
@@ -2141,6 +2211,11 @@ class Project extends DataObject {
 
 
 	public function myTeam() {
+		// new submissions: TeamMember records
+		if ($this->TeamMembers()->exists()) {
+			return implode(",", $this->TeamMembers()->map('ID', 'FullName')->toArray());
+		}
+
 		$myTeam = "";
 
 		if ($this->Vorname1 != "" && $this->Nachname1 != "" ) {

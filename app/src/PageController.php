@@ -3,6 +3,7 @@
 namespace {
 
 use app\RegistrationForm\RegistrationForm;
+use app\RegistrationForm\RegistrationForm_Step3;
 use app\RegistrationForm\RegistrationFormFiles;
 use SilverStripe\Assets\File;
 use SilverStripe\Assets\Folder;
@@ -936,22 +937,38 @@ use SilverStripe\View\SSViewer;
                     }
                 }
 
-                if (isset($_FILES['Urkunde']) && is_array($_FILES['Urkunde'])) {
-                    foreach ($_FILES['Urkunde']['tmp_name'] as $key => $tmpName) {
-                        if ($tmpName != "") {
-                            $fileGroup = 3; // 3 = Urkunde
-                            $fileName = $_FILES['Urkunde']['name'][$key];
-                            $multiFormSessionID = $currentStep->SessionID;
-                            $this->saveTempFile($multiFormSessionID, $fileGroup, $fileName, $tmpName);
+                // documents with a Dokumentart (Weitere Einreichdokumente, Urkunden): one file
+                // per upload, max. MAX_CATEGORIZED_FILES per group; type and size are checked
+                // by the FileFields during form validation
+                $categoryError = null;
+                foreach (RegistrationForm_Step3::categorizedUploads() as $fileGroup => $config) {
+                    $upload = $_FILES[$config['fileField']] ?? null;
+                    $category = (string) ($data[$config['categoryField']] ?? '');
+                    // the Dokumentart choice belongs to one upload only
+                    unset($data[$config['categoryField']]);
 
-                            if ($_FILES['Urkunde']['size'][$key] > 5 * 1024 * 1024) { // 5MB
-                                $fileToBig = true;
-                            }
-                        }
+                    if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])) {
+                        continue;
+                    }
+                    $groupCount = RegistrationFormFiles::get()->filter([
+                        'MultiFormSessionID' => $currentStep->SessionID,
+                        'FileGroup' => $fileGroup,
+                    ])->count();
+                    if (!array_key_exists($category, $config['categories'])) {
+                        $categoryError = 'Bitte wählen Sie vor dem Hochladen die Dokumentart aus.';
+                    } elseif ($groupCount >= RegistrationFormFiles::MAX_CATEGORIZED_FILES) {
+                        $categoryError = 'Sie können max. ' . RegistrationFormFiles::MAX_CATEGORIZED_FILES . ' ' . $config['limitText'] . ' hochladen.';
+                    } else {
+                        $savedFile = $this->saveTempFile($currentStep->SessionID, $fileGroup, $upload['name'], $upload['tmp_name']);
+                        $savedFile->Category = $category;
+                        $savedFile->write();
                     }
                 }
 
-                if ($fileToBig) {
+                if ($categoryError) {
+                    $form->sessionMessage($categoryError, 'bad');
+                    $currentStep->saveData($data);
+                } elseif ($fileToBig) {
                     $form->sessionMessage('Dateien größer als 5MB konnten nicht hochgeladen werden.', 'bad');
                 } else {
                     $currentStep->saveData($data);
@@ -963,8 +980,11 @@ use SilverStripe\View\SSViewer;
         }
 
         public function saveTempFile($multiFormSessionID, $fileGroup, $fileName, $tmpName) {
+            // client-supplied name: never allow path segments like "../"
+            $fileName = basename((string) $fileName);
+
             // create temp folder if not exists
-            $tempFolder = ASSETS_PATH . "/temp/registration-form/" . $multiFormSessionID . "/" . $fileGroup . "/"; // 3 = Urkunde
+            $tempFolder = ASSETS_PATH . "/temp/registration-form/" . $multiFormSessionID . "/" . $fileGroup . "/";
             if (!file_exists($tempFolder)) {
                 mkdir($tempFolder, 0755, true);
             }
@@ -994,6 +1014,8 @@ use SilverStripe\View\SSViewer;
 
             // move file to temp folder
             move_uploaded_file($tmpName, $tempFilePath);
+
+            return $registrationFormFile;
         }
 
         public function getCurrentStep($multiFormSessionID = null, $stepID = null)

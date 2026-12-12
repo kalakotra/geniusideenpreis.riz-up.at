@@ -2,7 +2,6 @@
 
 namespace app\RegistrationForm;
 
-use app\RegistrationForm\RegistrationForm_Step1;
 use Project;
 use SilverStripe\Assets\File;
 use SilverStripe\Assets\Upload;
@@ -10,13 +9,102 @@ use SilverStripe\Control\Email\Email;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\Debug;
 use SilverStripe\Forms\Form;
+use SilverStripe\Model\ArrayData;
+use SilverStripe\Model\List\ArrayList;
 use SilverStripe\MultiForm\Forms\MultiForm;
 use SilverStripe\MultiForm\Models\MultiFormStep;
 use SilverStripe\Security\Member;
 use SilverStripe\SiteConfig\SiteConfig;
 
 class RegistrationForm extends MultiForm {
+    /** Flow: Geschäftsidee (Step1) → Persönliche Daten (Step2, TeamMember1..n) → Dateienupload (Step3) → Zusammenfassung (Step4) */
     private static $start_step = RegistrationForm_Step1::class;
+
+    /**
+     * Ordered step classes for a session. Team member steps are inserted after
+     * Step2 according to its "Teammitglieder" answer (max. TeamMember::MAX_MEMBERS).
+     *
+     * @return string[]
+     */
+    public static function stepSequence(int $sessionID): array
+    {
+        $memberCount = 0;
+        if ($sessionID) {
+            $personalStep = RegistrationForm_Step2::get()->filter('SessionID', $sessionID)->first();
+            $data = $personalStep ? $personalStep->loadData() : null;
+            if (is_array($data) && !empty($data['Teammitglieder'])) {
+                $memberCount = min((int) $data['Teammitglieder'], RegistrationForm_TeamMember::MAX_MEMBERS);
+            }
+        }
+
+        $sequence = [RegistrationForm_Step1::class, RegistrationForm_Step2::class];
+        for ($i = 1; $i <= $memberCount; $i++) {
+            $sequence[] = RegistrationForm_TeamMember::class . $i;
+        }
+        $sequence[] = RegistrationForm_Step3::class;
+        $sequence[] = RegistrationForm_Step4::class;
+
+        return $sequence;
+    }
+
+    /**
+     * Groups shown in the progress list (MultiFormProgressList.ss), in display order.
+     * Each step declares its group via its own `step_group` config, so several
+     * steps (e.g. one step per team member) appear under one heading.
+     */
+    private static $step_groups = [
+        'idea' => 'Geschäftsidee',
+        'personal' => 'Persönliche Daten',
+        'files' => 'Dateienupload',
+        'summary' => 'Zusammenfassung',
+    ];
+
+    /**
+     * Progress list entries: one per group, with LinkingMode
+     * 'current' (group of the current step), 'completed' (before it) or 'upcoming'.
+     */
+    public function getStepGroups(): ArrayList
+    {
+        $groups = $this->config()->get('step_groups');
+        $currentKey = $this->getCurrentStep()->config()->get('step_group');
+        $currentIndex = array_search($currentKey, array_keys($groups), true);
+
+        $list = ArrayList::create();
+        $index = 0;
+        foreach ($groups as $key => $title) {
+            if ($currentIndex === false || $index > $currentIndex) {
+                $mode = 'upcoming';
+            } elseif ($index === $currentIndex) {
+                $mode = 'current';
+            } else {
+                $mode = 'completed';
+            }
+            $list->push(ArrayData::create([
+                'Key' => $key,
+                'Title' => $title,
+                'LinkingMode' => $mode,
+            ]));
+            $index++;
+        }
+        return $list;
+    }
+
+    /**
+     * Override: Form::__construct() restores the submitted data after a failed
+     * validation (restoreFormState), but MultiForm::__construct() afterwards
+     * calls loadDataFrom() with the *saved* step data, which overwrites the
+     * user's input (and clears fields missing from the saved data).
+     * Re-apply the submitted data so it wins over the saved step data.
+     */
+    public function __construct($controller, $name)
+    {
+        parent::__construct($controller, $name);
+
+        $data = $this->getSessionData();
+        if (is_array($data) && $data) {
+            $this->loadDataFrom($data, Form::MERGE_AS_INTERNAL_VALUE);
+        }
+    }
 
     /**
      * Override: multiform 4.0.0 prev() picks the *last saved step of the session*
@@ -43,10 +131,27 @@ class RegistrationForm extends MultiForm {
     public function finish(array $data, Form $form): bool {
         parent::finish($data, $form);
 
-        $steps = MultiFormStep::get()->filter(['SessionID' => $this->session->ID]);
+        // only steps of the current flow: team member steps left over from a
+        // larger "Teammitglieder" answer must not end up in the project
+        $steps = MultiFormStep::get()->filter([
+            'SessionID' => $this->session->ID,
+            'ClassName' => self::stepSequence((int) $this->session->ID),
+        ]);
 
         if($steps) {
-            $allData = $this->mergeStepData($steps);
+            // team member steps hold their own Vorname, Email, ... and become TeamMember records
+            $memberSteps = [];
+            $projectSteps = [];
+            foreach ($steps as $step) {
+                if ($step instanceof RegistrationForm_TeamMember) {
+                    $memberSteps[$step->getMemberIndex()] = $step;
+                } else {
+                    $projectSteps[] = $step;
+                }
+            }
+            ksort($memberSteps);
+
+            $allData = $this->mergeStepData($projectSteps);
             if (!$allData) {
                 return false;
             }
@@ -59,10 +164,36 @@ class RegistrationForm extends MultiForm {
             $myCompetition = $this->getActiveCompetition();
             $myProject->CompetitionID = $myCompetition->ID;
             $myProject->update($allData);
+            // Bezirk/Berater only count for RIZ UP customers (the fields stay filled when switching to "Nein")
+            if (!$myProject->RizUpKunde) {
+                $myProject->RizUpBezirk = null;
+                $myProject->RizUpBerater = null;
+            }
             $myProject->write();
 
+            $membersByFileGroup = [];
+            foreach ($memberSteps as $index => $memberStep) {
+                $member = \TeamMember::create();
+                $member->update($memberStep->getMemberData());
+                $member->Sort = $index;
+                $member->ProjectID = $myProject->ID;
+                $member->write();
+                $membersByFileGroup[$memberStep->getCVFileGroup()] = $member;
+            }
+
             // move files to project folder
-            $myFiles = RegistrationFormFiles::get()->filter(['MultiFormSessionID' => $this->session->ID]);
+            // project files (applicant CV, idea, Urkunden, weitere) plus the CVs of the
+            // current team members; CVs of members dropped by a smaller
+            // "Teammitglieder" answer are skipped
+            $myFiles = RegistrationFormFiles::get()->filter([
+                'MultiFormSessionID' => $this->session->ID,
+                'FileGroup' => array_merge([
+                    RegistrationFormFiles::GROUP_IDEA,
+                    RegistrationFormFiles::GROUP_CV,
+                    RegistrationFormFiles::GROUP_URKUNDE,
+                    RegistrationFormFiles::GROUP_WEITERE,
+                ], array_keys($membersByFileGroup)),
+            ]);
             $randomString = $myProject->ID."-".substr(str_shuffle("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 0, 4);
             foreach ($myFiles as $file) {
                 $oldPath = $file->generatedPath();
@@ -85,7 +216,13 @@ class RegistrationForm extends MultiForm {
                 } elseif ($file->FileGroup == 2) {
                     $myProject->Lebenslaufs()->add($newFile);
                 } elseif ($file->FileGroup == 3) {
-                    $myProject->Urkunden()->add($newFile);
+                    $myProject->Urkunden()->add($newFile, ['Dokumentart' => $file->Category]);
+                } elseif ($file->FileGroup == RegistrationFormFiles::GROUP_WEITERE) {
+                    $myProject->WeitereDokumente()->add($newFile, ['Dokumentart' => $file->Category]);
+                } elseif (isset($membersByFileGroup[$file->FileGroup])) {
+                    $member = $membersByFileGroup[$file->FileGroup];
+                    $member->LebenslaufID = $newFile->ID;
+                    $member->write();
                 }
             }
 
@@ -174,7 +311,7 @@ class RegistrationForm extends MultiForm {
 	        }
     }
 
-    private function mergeStepData($steps): array
+    private function mergeStepData(iterable $steps): array
     {
         $allData = [];
 

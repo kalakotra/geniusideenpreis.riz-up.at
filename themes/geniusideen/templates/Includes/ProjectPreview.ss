@@ -130,6 +130,35 @@
 				$Email
 			</div>
 		</div>
+		<hr />
+		<div class="row align-items-center mb-1">
+			<div class="col-12 col-lg-4 font-weight-bold">
+				Bereits RIZ UP Kundin / Kunde
+			</div>
+			<div class="col-12 col-lg-8">
+				<% if $RizUpKunde %>Ja<% else %>Nein<% end_if %>
+			</div>
+		</div>
+		<% if $RizUpKunde %>
+		<hr />
+		<div class="row align-items-center mb-1">
+			<div class="col-12 col-lg-4 font-weight-bold">
+				RIZ UP Bezirk
+			</div>
+			<div class="col-12 col-lg-8">
+				$RizUpBezirkName
+			</div>
+		</div>
+		<hr />
+		<div class="row align-items-center mb-1">
+			<div class="col-12 col-lg-4 font-weight-bold">
+				RIZ UP Beraterin / Berater
+			</div>
+			<div class="col-12 col-lg-8">
+				$RizUpBerater
+			</div>
+		</div>
+		<% end_if %>
 	</div>
 </div>
 
@@ -138,7 +167,93 @@
 		<h2>Teammitglieder</h2>
 	</div>
 	<div class="card-body bg-light">
-		<% include TeamMemberBlockPreview %>
+		<% if $TeamMembers.exists %>
+			<% loop $TeamMembers %>
+				<% if not $IsFirst %><hr /><% end_if %>
+				<h4 ><br />Teammitglied $Sort</h4>
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Anrede</div>
+					<div class="col-12 col-lg-8">$Anrede</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Titel vorangestellt</div>
+					<div class="col-12 col-lg-8">$AkademischerGrad</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Vorname</div>
+					<div class="col-12 col-lg-8">$Vorname</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Nachname</div>
+					<div class="col-12 col-lg-8">$Nachname</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Titel nachgestellt</div>
+					<div class="col-12 col-lg-8">$AkademischerGradSufix</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Firma</div>
+					<div class="col-12 col-lg-8">$Firma</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Abteilung</div>
+					<div class="col-12 col-lg-8">$Abteilung</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Branche</div>
+					<div class="col-12 col-lg-8">$Branche</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Straße, Hausnummer</div>
+					<div class="col-12 col-lg-8">$Strasse</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Postleitzahl</div>
+					<div class="col-12 col-lg-8">$PLZ</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Ort</div>
+					<div class="col-12 col-lg-8">$Ort</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Bezirk</div>
+					<div class="col-12 col-lg-8">$BezirkName</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Mobiltelefon</div>
+					<div class="col-12 col-lg-8">$Telefonnummer</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">E-Mail</div>
+					<div class="col-12 col-lg-8">$Email</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Webseite</div>
+					<div class="col-12 col-lg-8">$Website</div>
+				</div>
+				<hr />
+				<div class="row mb-1">
+					<div class="col-12 col-lg-4 font-weight-bold">Kurz-Lebenslauf</div>
+					<div class="col-12 col-lg-8"><% if $Lebenslauf.exists %><a href="$Lebenslauf.URL" target="_blank">$Lebenslauf.Name</a><% end_if %></div>
+				</div>
+			<% end_loop %>
+		<% else %>
+			<% include TeamMemberBlockPreview %>
+		<% end_if %>
 		<% if OtherTeamMembers %>
 			<hr />
 			<h4 ><br />Weitere Teammitglieder</h4>
@@ -367,5 +482,43 @@
 				<% end_if %>
 			</div>
 		</div>
+
+		<div class="row mb-1">
+			<div class="col-12 col-lg-4">
+				Urkunden
+			</div>
+			<div class="col-12 col-lg-8">
+				<% if Urkunden %>
+					<% loop Urkunden %>
+						<a href="$URL" target="_blank">$Name</a><% if $Dokumentart %> ($Dokumentart)<% end_if %><br />
+					<% end_loop %>
+				<% end_if %>
+			</div>
+		</div>
+
+		<% if $WeitereDokumente.exists %>
+		<hr />
+		<div class="row align-items-center mb-1">
+			<div class="col-12 col-lg-4 font-weight-bold">
+				Weitere Einreichdokumente
+			</div>
+			<div class="col-12 col-lg-8">
+				<% loop $WeitereDokumente %>
+					<a href="$URL" target="_blank">$Name</a><% if $Dokumentart %> ($Dokumentart)<% end_if %><br />
+				<% end_loop %>
+			</div>
+		</div>
+		<% end_if %>
+		<% if $VideoURL %>
+		<hr />
+		<div class="row align-items-center mb-1">
+			<div class="col-12 col-lg-4 font-weight-bold">
+				Video
+			</div>
+			<div class="col-12 col-lg-8">
+				<% if $SafeVideoURL %><a href="$SafeVideoURL" target="_blank" rel="noopener">$SafeVideoURL</a><% else %>$VideoURL<% end_if %>
+			</div>
+		</div>
+		<% end_if %>
 	</div>
 </div>
